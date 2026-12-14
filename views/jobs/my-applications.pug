@@ -6,12 +6,80 @@ block content
       h1 My Applications
       p
         = applications.length
-        |  application#{applications.length === 1 ? '' : 's'}
+        |  submitted application#{applications.length === 1 ? '' : 's'}
+        if drafts && drafts.length
+          |  · #{drafts.length} saved draft#{drafts.length === 1 ? '' : 's'}
 
   section.applications-page
     .container
 
+      if drafts && drafts.length
+        h2.my-apps-section-title
+          i.fas.fa-bookmark
+          | Saved Drafts
+        .app-table-wrap
+          table.app-table
+            thead
+              tr
+                th Position
+                th.th-hide-sm Department
+                th.th-hide-md Last Saved
+                th Status
+                th.th-actions
+
+            tbody
+              each d in drafts
+                tr.app-row(data-draft-row=d.jobId)
+                  td.td-applicant
+                    .applicant-cell
+                      .applicant-avatar-sm= (d.job && d.job.title ? d.job.title.charAt(0).toUpperCase() : 'J')
+                      div
+                        strong
+                          if !d.isJobClosed
+                            a(href=`/jobs/${d.jobId}#apply-card`)= d.job ? d.job.title : 'Job'
+                          else
+                            = d.job ? d.job.title : 'Job'
+                        if d.job && d.job.jobRef
+                          span.job-ref-inline Ref: #{d.job.jobRef}
+                        if d.attachmentName
+                          span.cover-preview
+                            i.fas.fa-paperclip(style="margin-right:4px;")
+                            = d.attachmentName
+
+                  td.th-hide-sm
+                    = d.job && d.job.department ? d.job.department.name : '—'
+
+                  td.th-hide-md
+                    = appTime.formatDate(d.updatedAt)
+
+                  td
+                    if d.isJobClosed
+                      span.pill.pill-muted Draft · Closed
+                    else
+                      span.pill.draft-pill Draft (Not Submitted)
+
+                  td.td-actions
+                    .quick-actions
+                      if !d.isJobClosed
+                        a.btn.btn-sm.btn-primary(
+                          href=`/jobs/${d.jobId}#apply-card`
+                          title="Continue editing and submit application"
+                        )
+                          i.fas.fa-edit
+                          |  Continue
+                      button.icon-btn.discard-draft-action(
+                        type="button"
+                        data-discard-url=`/jobs/${d.jobId}/apply/draft/discard`
+                        data-job-id=d.jobId
+                        title="Discard draft"
+                      )
+                        i.fas.fa-trash
+
       if applications && applications.length
+        if drafts && drafts.length
+          h2.my-apps-section-title.is-spaced
+            i.fas.fa-paper-plane
+            | Submitted Applications
         .app-table-wrap
           table.app-table
             thead
@@ -50,9 +118,48 @@ block content
                     )
                       i.fas.fa-eye
 
-      else
+      if (!applications || !applications.length) && (!drafts || !drafts.length)
         .empty-state
           i.fas.fa-inbox
           h3 No applications yet
-          p You haven't applied to any positions.
+          p You haven't applied to any positions or saved any drafts.
           a.btn.btn-primary(href="/jobs") Browse Jobs
+
+block scripts
+  script.
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.discard-draft-action').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const url = btn.dataset.discardUrl;
+          const confirm = await Swal.fire({
+            icon: 'warning',
+            title: 'Discard Saved Draft?',
+            text: 'This will permanently remove your saved draft and any draft attachment for this job.',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            confirmButtonText: 'Yes, discard',
+            cancelButtonText: 'Cancel'
+          });
+          if (!confirm.isConfirmed) return;
+
+          btn.disabled = true;
+          try {
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Accept': 'application/json' },
+              credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => ({ ok: false }));
+            if (res.ok && data.ok) {
+              window.location.reload();
+              return;
+            }
+            Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Could not discard draft.' });
+            btn.disabled = false;
+          } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Network error', text: 'Could not reach the server.' });
+            btn.disabled = false;
+          }
+        });
+      });
+    });

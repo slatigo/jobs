@@ -104,7 +104,7 @@ block content
           //- APPLY (everyone else)
           //- ============================================================
           if !canManage
-            .sidebar-card.apply-card
+            .sidebar-card.apply-card#apply-card
               h3 Apply for this Position
 
               if alreadyApplied
@@ -128,14 +128,39 @@ block content
                       | The deadline has passed. You can no longer withdraw or edit this application.
 
               else if user
-                form.apply-form(action=`/jobs/${job.id}/apply` method="POST" enctype="multipart/form-data" novalidate)
+                - const hasDraft = Boolean(draft)
+                - const draftFileName = draft && draft.attachmentUrl ? draft.attachmentUrl.split('/').pop() : ''
+                - const draftUpdatedMs = draft && draft.updatedAt ? new Date(draft.updatedAt).getTime() : 0
+                .draft-status-bar#draftStatusBar(class=(hasDraft ? 'is-saved' : ''))
+                  span.draft-status-text#draftStatusText
+                    if hasDraft
+                      i.fas.fa-cloud-check.fa-check-circle
+                      span Draft saved · #{appTime.format(draft.updatedAt)}
+                    else
+                      i.fas.fa-save
+                      span Auto-save on · Your progress is saved as you work
+                  button.draft-discard-btn#discardDraftBtn(type="button" hidden=!hasDraft) Discard
+
+                form.apply-form(
+                  action=`/jobs/${job.id}/apply`
+                  data-draft-url=`/jobs/${job.id}/apply/draft`
+                  data-discard-url=`/jobs/${job.id}/apply/draft/discard`
+                  data-job-id=job.id
+                  data-user-id=user.id
+                  data-draft-updated-ms=draftUpdatedMs
+                  data-has-saved-attachment=(draft && draft.attachmentUrl ? '1' : '0')
+                  data-saved-attachment-name=(draft && draft.attachmentName ? draft.attachmentName : '')
+                  method="POST"
+                  enctype="multipart/form-data"
+                  novalidate
+                )
                   .form-group
                     label Full Name
-                    input(type="text" name="fullName" value=user.name required)
+                    input(type="text" name="fullName" value=(draft && draft.fullName != null ? draft.fullName : user.name) required)
 
                   .form-group
                     label Email
-                    input(type="email" name="email" value=user.email required)
+                    input(type="email" name="email" value=(draft && draft.email != null ? draft.email : user.email) required)
 
                   .form-group
                     label Phone
@@ -143,24 +168,54 @@ block content
                       type="tel"
                       name="phone"
                       required
-                      value=user.phone || ''
+                      value=(draft && draft.phone != null ? draft.phone : (user.phone || ''))
                       autocomplete="tel"
                     )
 
                   .form-group
                     label Attachment *
-                    small.text-muted Required document — PDF, DOC or DOCX. Max 10 MB.
+                    small.text-muted#attachmentHelp
+                      if draft && draft.attachmentUrl
+                        | Saved with your draft — upload a new file only if you want to replace it (PDF, DOC, DOCX, max 10 MB).
+                      else
+                        | Required document — PDF, DOC or DOCX. Max 10 MB.
+
+                    .saved-attachment-box#savedAttachmentBox(hidden=!(draft && draft.attachmentUrl))
+                      .saved-attachment-info
+                        i.fas.fa-file-alt
+                        div
+                          span.saved-attachment-name#savedAttachmentName= (draft && draft.attachmentName) || ''
+                          span.saved-attachment-meta#savedAttachmentMeta
+                            if draft && draft.attachmentSize
+                              - const szMB = draft.attachmentSize / (1024 * 1024)
+                              | Saved in draft · #{szMB < 1 ? Math.round(draft.attachmentSize / 1024) + ' KB' : szMB.toFixed(1) + ' MB'}
+                            else
+                              | Saved in draft
+                      .saved-attachment-actions
+                        a#savedAttachmentLink(
+                          href=(draftFileName ? `/files/resumes/${encodeURIComponent(draftFileName)}` : '#')
+                          target="_blank"
+                          rel="noopener"
+                        ) View
+                        button#removeSavedAttachmentBtn(type="button") Remove
+
                     input#attachmentInput(
                       type="file"
                       name="attachment"
                       accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                      required
+                      required=!(draft && draft.attachmentUrl)
                     )
                     .file-preview#filePreview
 
-                  button.btn.btn-primary.btn-block.apply-submit(type="submit")
-                    i.fas.fa-paper-plane
-                    |  Submit Application
+                  .apply-actions
+                    button.btn.btn-outline.btn-block.apply-save-draft#saveDraftBtn(type="button")
+                      i.fas.fa-bookmark
+                      |  Save Draft (Continue Later)
+                    button.btn.btn-primary.btn-block.apply-submit(type="submit")
+                      i.fas.fa-paper-plane
+                      |  Confirm & Submit Application
+
+                  p.draft-hint-note Drafts are private to you and are not sent to HR until you confirm and submit.
 
               else
                 .apply-cta
@@ -231,20 +286,244 @@ block scripts
     document.addEventListener('DOMContentLoaded', () => {
       
       /* ==============================================================
-         A. APPLY FORM (AJAX)
+         A. APPLY FORM (AUTO-SAVE DRAFT, SAVE FOR LATER, CONFIRM & SUBMIT)
          ============================================================== */
       const form = document.querySelector('.apply-form');
       
       // Only run this block if the form actually exists on the page
       if (form) {
-        const submitBtn    = form.querySelector('.apply-submit');
-        const originalHTML = submitBtn ? submitBtn.innerHTML : '';
-        const fileInput    = document.getElementById('attachmentInput');
-        const filePreview  = document.getElementById('filePreview');
+        const submitBtn      = form.querySelector('.apply-submit');
+        const saveDraftBtn   = document.getElementById('saveDraftBtn');
+        const discardBtn     = document.getElementById('discardDraftBtn');
+        const originalHTML   = submitBtn ? submitBtn.innerHTML : '';
+        const originalDraftHTML = saveDraftBtn ? saveDraftBtn.innerHTML : '';
+        const fileInput      = document.getElementById('attachmentInput');
+        const filePreview    = document.getElementById('filePreview');
+        const draftStatusBar = document.getElementById('draftStatusBar');
+        const draftStatusTxt = document.getElementById('draftStatusText');
+        const savedBox       = document.getElementById('savedAttachmentBox');
+        const savedNameEl    = document.getElementById('savedAttachmentName');
+        const savedMetaEl    = document.getElementById('savedAttachmentMeta');
+        const savedLinkEl    = document.getElementById('savedAttachmentLink');
+        const removeSavedBtn = document.getElementById('removeSavedAttachmentBtn');
+        const attachmentHelp = document.getElementById('attachmentHelp');
 
-        // 1. File Preview & Validation on Selection
+        const fullNameInput  = form.querySelector('[name="fullName"]');
+        const emailInput     = form.querySelector('[name="email"]');
+        const phoneInput     = form.querySelector('[name="phone"]');
+
+        const draftUrl       = form.dataset.draftUrl;
+        const discardUrl     = form.dataset.discardUrl;
+        const storageKey     = `mubs_apply_draft_${form.dataset.jobId}_${form.dataset.userId}`;
+        const serverDraftMs  = Number(form.dataset.draftUpdatedMs || 0);
+
+        let hasSavedAttachment  = form.dataset.hasSavedAttachment === '1';
+        let savedAttachmentName = form.dataset.savedAttachmentName || '';
+        let autoSaveTimer       = null;
+        let isSavingDraft       = false;
+        let isDirty             = false;
+        let isSubmitting        = false;
+
+        function escHtml(str) {
+          return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        function formatBytes(bytes) {
+          if (!bytes) return '';
+          const mb = bytes / (1024 * 1024);
+          return mb < 1 ? Math.round(bytes / 1024) + ' KB' : mb.toFixed(1) + ' MB';
+        }
+
+        function setDraftStatus(mode, text) {
+          if (!draftStatusBar || !draftStatusTxt) return;
+          draftStatusBar.classList.remove('is-saving', 'is-saved', 'is-error');
+          let icon = 'fa-save';
+          if (mode === 'saving') {
+            draftStatusBar.classList.add('is-saving');
+            icon = 'fa-spinner fa-spin';
+          } else if (mode === 'saved') {
+            draftStatusBar.classList.add('is-saved');
+            icon = 'fa-check-circle';
+          } else if (mode === 'error') {
+            draftStatusBar.classList.add('is-error');
+            icon = 'fa-exclamation-circle';
+          }
+          draftStatusTxt.innerHTML = `<i class="fas ${icon}"></i><span>${escHtml(text)}</span>`;
+        }
+
+        function updateSavedAttachmentUI(draftObj) {
+          if (draftObj && draftObj.attachmentUrl) {
+            hasSavedAttachment = true;
+            savedAttachmentName = draftObj.attachmentName || 'Saved document';
+            if (savedBox) savedBox.hidden = false;
+            if (savedNameEl) savedNameEl.textContent = savedAttachmentName;
+            if (savedMetaEl) {
+              const sz = formatBytes(draftObj.attachmentSize);
+              savedMetaEl.textContent = sz ? `Saved in draft · ${sz}` : 'Saved in draft';
+            }
+            if (savedLinkEl && draftObj.attachmentPreviewUrl) {
+              savedLinkEl.href = draftObj.attachmentPreviewUrl;
+            }
+            if (attachmentHelp) {
+              attachmentHelp.textContent = 'Saved with your draft — upload a new file only if you want to replace it (PDF, DOC, DOCX, max 10 MB).';
+            }
+            if (fileInput) fileInput.required = false;
+          } else {
+            hasSavedAttachment = false;
+            savedAttachmentName = '';
+            if (savedBox) savedBox.hidden = true;
+            if (attachmentHelp) {
+              attachmentHelp.textContent = 'Required document — PDF, DOC or DOCX. Max 10 MB.';
+            }
+            if (fileInput) fileInput.required = true;
+          }
+        }
+
+        function writeLocalBackup() {
+          try {
+            localStorage.setItem(storageKey, JSON.stringify({
+              fullName: fullNameInput ? fullNameInput.value : '',
+              email: emailInput ? emailInput.value : '',
+              phone: phoneInput ? phoneInput.value : '',
+              updatedAt: Date.now()
+            }));
+          } catch (e) { /* storage quota / private mode */ }
+        }
+
+        function clearLocalBackup() {
+          try { localStorage.removeItem(storageKey); } catch (e) {}
+        }
+
+        // Restore newer localStorage backup if the user lost connectivity before server sync
+        try {
+          const rawLocal = localStorage.getItem(storageKey);
+          if (rawLocal) {
+            const localData = JSON.parse(rawLocal);
+            if (localData && Number(localData.updatedAt || 0) > serverDraftMs + 2000) {
+              if (fullNameInput && typeof localData.fullName === 'string' && localData.fullName) fullNameInput.value = localData.fullName;
+              if (emailInput && typeof localData.email === 'string' && localData.email) emailInput.value = localData.email;
+              if (phoneInput && typeof localData.phone === 'string' && localData.phone) phoneInput.value = localData.phone;
+              isDirty = true;
+              setDraftStatus('saving', 'Restored unsaved edits · syncing draft…');
+              setTimeout(() => saveDraftToServer({ silent: true }), 600);
+            }
+          }
+        } catch (e) { /* ignore malformed localStorage */ }
+
+        async function saveDraftToServer({ silent = true, includeFile = false, removeAttachment = false } = {}) {
+          if (isSubmitting || !draftUrl) return { ok: false };
+          if (isSavingDraft && silent && !includeFile && !removeAttachment) return { ok: false };
+
+          isSavingDraft = true;
+          setDraftStatus('saving', includeFile ? 'Saving attachment to draft…' : 'Saving draft…');
+
+          try {
+            let res;
+            const file = includeFile && fileInput && fileInput.files ? fileInput.files[0] : null;
+
+            if (file) {
+              const fd = new FormData();
+              fd.append('fullName', fullNameInput ? fullNameInput.value.trim() : '');
+              fd.append('email', emailInput ? emailInput.value.trim() : '');
+              fd.append('phone', phoneInput ? phoneInput.value.trim() : '');
+              fd.append('attachment', file);
+              res = await fetch(draftUrl, {
+                method: 'POST',
+                body: fd,
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+              });
+            } else {
+              res = await fetch(draftUrl, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                  fullName: fullNameInput ? fullNameInput.value.trim() : '',
+                  email: emailInput ? emailInput.value.trim() : '',
+                  phone: phoneInput ? phoneInput.value.trim() : '',
+                  removeAttachment
+                })
+              });
+            }
+
+            const data = await res.json().catch(() => ({ ok: false, message: 'Unexpected server response.' }));
+
+            if (res.ok && data.ok) {
+              isDirty = false;
+              writeLocalBackup();
+              if (discardBtn) discardBtn.hidden = false;
+              if (data.draft) {
+                if (file || removeAttachment) {
+                  updateSavedAttachmentUI(data.draft);
+                  if (file && fileInput) {
+                    fileInput.value = '';
+                    if (filePreview) {
+                      filePreview.classList.remove('visible', 'warn');
+                      filePreview.textContent = '';
+                    }
+                  }
+                }
+                const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                setDraftStatus('saved', `Draft saved at ${nowTime}`);
+              } else {
+                setDraftStatus('saved', 'Draft saved');
+              }
+              return data;
+            }
+
+            setDraftStatus('error', data.message || 'Saved locally (could not sync)');
+            return data;
+          } catch (err) {
+            console.error('[APPLY DRAFT SAVE]', err);
+            setDraftStatus('error', 'Saved locally · will sync when online');
+            return { ok: false, message: 'Could not reach the server. Your progress is backed up locally in this browser.' };
+          } finally {
+            isSavingDraft = false;
+          }
+        }
+
+        function scheduleAutoSave() {
+          isDirty = true;
+          writeLocalBackup();
+          setDraftStatus('saving', 'Unsaved changes…');
+          if (autoSaveTimer) clearTimeout(autoSaveTimer);
+          autoSaveTimer = setTimeout(() => {
+            saveDraftToServer({ silent: true });
+          }, 1500);
+        }
+
+        [fullNameInput, emailInput, phoneInput].forEach((input) => {
+          if (!input) return;
+          input.addEventListener('input', scheduleAutoSave);
+          input.addEventListener('change', scheduleAutoSave);
+        });
+
+        // Flush unsaved text fields if the user closes the tab or navigates away
+        function flushDraftBeacon() {
+          if (!isDirty || isSubmitting || !draftUrl || !navigator.sendBeacon) return;
+          writeLocalBackup();
+          const params = new URLSearchParams();
+          params.set('fullName', fullNameInput ? fullNameInput.value.trim() : '');
+          params.set('email', emailInput ? emailInput.value.trim() : '');
+          params.set('phone', phoneInput ? phoneInput.value.trim() : '');
+          navigator.sendBeacon(draftUrl, params);
+        }
+        window.addEventListener('pagehide', flushDraftBeacon);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flushDraftBeacon();
+        });
+
+        // 1. File Preview, Validation & Immediate Draft Auto-Save on Selection
         if (fileInput && filePreview) {
-          fileInput.addEventListener('change', () => {
+          fileInput.addEventListener('change', async () => {
             const f = fileInput.files && fileInput.files[0];
             if (!f) {
               filePreview.classList.remove('visible', 'warn');
@@ -279,39 +558,127 @@ block scripts
             }
 
             // Show Preview
-            const sizeText = sizeMB < 1 ? Math.round(f.size / 1024) + ' KB' : sizeMB.toFixed(1) + ' MB';
+            const sizeText = formatBytes(f.size);
             filePreview.classList.add('visible');
             filePreview.classList.remove('warn');
             filePreview.innerHTML = '<i class="fas fa-file-alt"></i>' +
-              '<span class="file-name">' + f.name + '</span>' +
+              '<span class="file-name">' + escHtml(f.name) + '</span>' +
               '<span class="file-size">(' + sizeText + ')</span>';
+
+            // Auto-save selected file to server draft immediately so it is never lost
+            if (autoSaveTimer) clearTimeout(autoSaveTimer);
+            await saveDraftToServer({ silent: true, includeFile: true });
+          });
+        }
+
+        // Remove saved draft attachment
+        if (removeSavedBtn) {
+          removeSavedBtn.addEventListener('click', async () => {
+            await saveDraftToServer({ silent: true, removeAttachment: true });
+          });
+        }
+
+        // Explicit "Save Draft (Continue Later)" button
+        if (saveDraftBtn) {
+          saveDraftBtn.addEventListener('click', async () => {
+            if (autoSaveTimer) clearTimeout(autoSaveTimer);
+            saveDraftBtn.disabled = true;
+            saveDraftBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving Draft…';
+
+            const hasPendingFile = Boolean(fileInput && fileInput.files && fileInput.files[0]);
+            const result = await saveDraftToServer({ silent: false, includeFile: hasPendingFile });
+
+            saveDraftBtn.disabled = false;
+            saveDraftBtn.innerHTML = originalDraftHTML;
+
+            if (result && result.ok) {
+              Swal.fire({
+                icon: 'success',
+                title: 'Draft Saved',
+                text: result.message || 'Your draft has been saved. You can return anytime before the deadline from My Applications or this page to finish and submit.',
+                confirmButtonText: 'OK'
+              });
+            } else {
+              Swal.fire({
+                icon: 'warning',
+                title: 'Saved Locally',
+                text: (result && result.message) || 'Could not save to server right now, but your work is backed up in this browser.',
+                confirmButtonText: 'OK'
+              });
+            }
+          });
+        }
+
+        // Discard Draft button
+        if (discardBtn) {
+          discardBtn.addEventListener('click', async () => {
+            const confirm = await Swal.fire({
+              icon: 'warning',
+              title: 'Discard Saved Draft?',
+              text: 'This will remove your saved draft and any draft attachment for this job.',
+              showCancelButton: true,
+              confirmButtonColor: '#d33',
+              confirmButtonText: 'Yes, discard draft',
+              cancelButtonText: 'Keep draft'
+            });
+            if (!confirm.isConfirmed) return;
+
+            try {
+              const res = await fetch(discardUrl, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+              });
+              const data = await res.json().catch(() => ({ ok: false }));
+              if (res.ok && data.ok) {
+                clearLocalBackup();
+                isDirty = false;
+                updateSavedAttachmentUI(null);
+                if (fileInput) fileInput.value = '';
+                if (filePreview) {
+                  filePreview.classList.remove('visible', 'warn');
+                  filePreview.textContent = '';
+                }
+                discardBtn.hidden = true;
+                setDraftStatus('', 'Draft discarded · Auto-save is still on');
+              }
+            } catch (err) {
+              Swal.fire({ icon: 'error', title: 'Error', text: 'Could not discard draft. Please try again.' });
+            }
           });
         }
 
         // 2. Restore UI on failure
         function restore() {
+          isSubmitting = false;
           if (!submitBtn) return;
           submitBtn.disabled = false;
           submitBtn.innerHTML = originalHTML;
+          if (saveDraftBtn) {
+            saveDraftBtn.disabled = false;
+            saveDraftBtn.innerHTML = originalDraftHTML;
+          }
           form.querySelectorAll('input, select, textarea').forEach((el) => {
             el.readOnly = false;
           });
         }
 
-        // 3. Submit - AJAX fetch to show SweetAlert without reloading
+        // 3. Confirm & Submit - AJAX fetch with confirmation dialog
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (autoSaveTimer) clearTimeout(autoSaveTimer);
 
-          const fullName = form.querySelector('[name="fullName"]').value.trim();
-          const email    = form.querySelector('[name="email"]').value.trim();
-          const phone    = form.querySelector('[name="phone"]').value.trim();
+          const fullName = fullNameInput.value.trim();
+          const email    = emailInput.value.trim();
+          const phone    = phoneInput.value.trim();
           const file     = fileInput && fileInput.files ? fileInput.files[0] : null;
+          const docName  = file ? file.name : (hasSavedAttachment ? savedAttachmentName : '');
 
           const errors = [];
           if (fullName.length < 3) errors.push('Please enter your full name.');
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Please enter a valid email address.');
           if (!phone) errors.push('Phone number is required.');
-          if (!file) errors.push('Please attach your CV or resume.');
+          if (!file && !hasSavedAttachment) errors.push('Please attach your CV or resume.');
 
           if (errors.length) {
             Swal.fire({
@@ -323,9 +690,30 @@ block scripts
             return;
           }
 
+          // Confirm before final submission
+          const confirm = await Swal.fire({
+            icon: 'question',
+            title: 'Confirm & Submit Application?',
+            html:
+              '<div style="text-align:left;font-size:14px;line-height:1.6;">' +
+              '<p style="margin-bottom:10px;">Please confirm your details before final submission:</p>' +
+              '<div><strong>Full Name:</strong> ' + escHtml(fullName) + '</div>' +
+              '<div><strong>Email:</strong> ' + escHtml(email) + '</div>' +
+              '<div><strong>Phone:</strong> ' + escHtml(phone) + '</div>' +
+              '<div><strong>Document:</strong> ' + escHtml(docName) + '</div>' +
+              '</div>',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, Submit Application',
+            cancelButtonText: 'Review Draft'
+          });
+
+          if (!confirm.isConfirmed) return;
+
           /* Lock UI */
+          isSubmitting = true;
           submitBtn.disabled = true;
           submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting…';
+          if (saveDraftBtn) saveDraftBtn.disabled = true;
           form.querySelectorAll('input, select, textarea').forEach((el) => {
             el.readOnly = true;
           });
@@ -345,6 +733,8 @@ block scripts
             }));
 
             if (res.ok && data.ok) {
+              clearLocalBackup();
+              isDirty = false;
               await Swal.fire({
                 icon: 'success',
                 title: 'Application Submitted',

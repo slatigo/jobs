@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { Job, Application, User, Department } = require('../../models');
+const { Job, Application, ApplicationDraft, User, Department } = require('../../models');
 const { isClosed, closedReason } = require('../../utils/jobStatus');
 
 /* ================================================================== */
@@ -44,10 +44,17 @@ router.get('/:id', async (req, res) => {
         }))
       : false;
 
+    const draft = (req.session.user && !alreadyApplied && !canManage)
+      ? await ApplicationDraft.findOne({
+          where: { jobId: job.id, userId: req.session.user.id }
+        })
+      : null;
+
     res.render('jobs/detail', {
       title: job.title,
       job,
       alreadyApplied,
+      draft,
       canManage,
       isAdmin,
       applicationCount,

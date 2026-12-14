@@ -4,6 +4,7 @@ const Department = require('./Department');
 const Job = require('./Job');
 const JobStage = require('./JobStage');
 const Application = require('./Application');
+const ApplicationDraft = require('./ApplicationDraft');
 const ApplicationStatusHistory = require('./ApplicationStatusHistory');
 const AiSetting = require('./AiSetting');
 const AiScreening = require('./AiScreening');
@@ -60,6 +61,15 @@ User.hasMany(Application, { foreignKey: 'userId', as: 'applicationRecords', onDe
 Application.belongsTo(User, { foreignKey: 'userId', as: 'applicant' });
 
 /* ------------------------------------------------------------------ */
+/* Application Drafts (per user, per job)                              */
+/* ------------------------------------------------------------------ */
+Job.hasMany(ApplicationDraft, { foreignKey: 'jobId', as: 'applicationDrafts', onDelete: 'CASCADE' });
+ApplicationDraft.belongsTo(Job, { foreignKey: 'jobId', as: 'job' });
+
+User.hasMany(ApplicationDraft, { foreignKey: 'userId', as: 'applicationDrafts', onDelete: 'CASCADE' });
+ApplicationDraft.belongsTo(User, { foreignKey: 'userId', as: 'applicant' });
+
+/* ------------------------------------------------------------------ */
 /* Application ↔ Status History                                        */
 /* ------------------------------------------------------------------ */
 Application.hasMany(ApplicationStatusHistory, {
@@ -103,6 +113,7 @@ module.exports = {
   Job,
   JobStage,
   Application,
+  ApplicationDraft,
   ApplicationStatusHistory,
   AiSetting,
   AiScreening,

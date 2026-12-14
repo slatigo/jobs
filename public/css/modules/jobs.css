@@ -528,6 +528,155 @@ section.jobs-list {
 }
 
 /* ==================================================================
+   APPLICATION DRAFT & AUTO-SAVE UI
+   ================================================================== */
+.draft-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-sm);
+  background: #f0f7ff;
+  border: 1px solid #cfe2ff;
+  font-size: 12.5px;
+  color: var(--primary-dark, #1e3a8a);
+  line-height: 1.35;
+}
+.draft-status-bar.is-saving {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.draft-status-bar.is-saved {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.draft-status-bar.is-error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.draft-status-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.draft-discard-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+  cursor: pointer;
+  text-decoration: underline;
+  flex-shrink: 0;
+}
+.draft-discard-btn:hover { color: #7f1d1d; }
+
+.saved-attachment-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  margin-top: 6px;
+  margin-bottom: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+.saved-attachment-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.saved-attachment-info i {
+  color: var(--primary);
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.saved-attachment-name {
+  display: block;
+  font-weight: 600;
+  color: var(--gray-900);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+}
+.saved-attachment-meta {
+  display: block;
+  font-size: 11px;
+  color: var(--gray-500);
+}
+.saved-attachment-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.saved-attachment-actions a,
+.saved-attachment-actions button {
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.saved-attachment-actions a { color: var(--primary); }
+.saved-attachment-actions button { color: #b91c1c; }
+
+.apply-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+.apply-save-draft {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.draft-hint-note {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--gray-500);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.my-apps-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gray-900);
+  margin: 0 0 12px;
+}
+.my-apps-section-title.is-spaced {
+  margin-top: 32px;
+}
+.my-apps-section-title i {
+  color: var(--primary);
+}
+.draft-pill {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+/* ==================================================================
    RESPONSIVE
    ================================================================== */
 @media (max-width: 900px) {

@@ -1,21 +1,35 @@
 const express = require('express');
 const router = express.Router();
-const { Application, Job, Department, JobStage } = require('../../models');
+const { Application, ApplicationDraft, Job, Department, JobStage } = require('../../models');
 const { isAuthenticated } = require('../../middleware/auth');
+const { isClosed } = require('../../utils/jobStatus');
 
 router.get('/', isAuthenticated, async (req, res) => {
   try {
-    const applications = await Application.findAll({
-      where: { userId: req.session.user.id },
-      include: [
-        {
-          model: Job,
-          as: 'job',
-          include: [{ model: Department, as: 'department' }]
-        }
-      ],
-      order: [['createdAt', 'DESC']]
-    });
+    const [applications, draftRows] = await Promise.all([
+      Application.findAll({
+        where: { userId: req.session.user.id },
+        include: [
+          {
+            model: Job,
+            as: 'job',
+            include: [{ model: Department, as: 'department' }]
+          }
+        ],
+        order: [['createdAt', 'DESC']]
+      }),
+      ApplicationDraft.findAll({
+        where: { userId: req.session.user.id },
+        include: [
+          {
+            model: Job,
+            as: 'job',
+            include: [{ model: Department, as: 'department' }]
+          }
+        ],
+        order: [['updatedAt', 'DESC']]
+      })
+    ]);
 
     /* For each application, resolve the current stage's label/color */
     const jobIds = [...new Set(applications.map((a) => a.jobId))];
@@ -42,9 +56,19 @@ router.get('/', isAuthenticated, async (req, res) => {
       return plain;
     });
 
+    const submittedJobIds = new Set(applications.map((a) => a.jobId));
+    const drafts = draftRows
+      .filter((d) => d.job && !submittedJobIds.has(d.jobId))
+      .map((d) => {
+        const plain = d.get({ plain: true });
+        plain.isJobClosed = isClosed(d.job);
+        return plain;
+      });
+
     res.render('jobs/my-applications', {
       title: 'My Applications',
-      applications: rows
+      applications: rows,
+      drafts
     });
   } catch (err) {
     console.error('[MY APPLICATIONS]', err);
