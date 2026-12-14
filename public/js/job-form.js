@@ -218,5 +218,40 @@
         setLoading(false, action);
       }
     });
+
+    /* ============================================================== */
+    /* Delete Draft button (inside Edit Draft sidebar)                */
+    /* ============================================================== */
+    const deleteDraftBtn = document.getElementById('deleteDraftJobBtn');
+    if (deleteDraftBtn) {
+      deleteDraftBtn.addEventListener('click', async () => {
+        const deleteUrl = deleteDraftBtn.dataset.deleteUrl;
+        if (!deleteUrl) return;
+
+        let confirmed = false;
+        if (window.Swal) {
+          const res = await Swal.fire({
+            icon: 'warning',
+            title: 'Delete Draft?',
+            text: 'Are you sure you want to delete this draft? This cannot be undone.',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            confirmButtonText: 'Yes, Delete Draft',
+            cancelButtonText: 'Cancel'
+          });
+          confirmed = res.isConfirmed;
+        } else {
+          confirmed = window.confirm('Are you sure you want to delete this draft? This cannot be undone.');
+        }
+
+        if (!confirmed) return;
+
+        const postForm = document.createElement('form');
+        postForm.method = 'POST';
+        postForm.action = deleteUrl;
+        document.body.appendChild(postForm);
+        postForm.submit();
+      });
+    }
   });
 })();

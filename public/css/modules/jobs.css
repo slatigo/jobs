@@ -712,6 +712,16 @@ section.jobs-list {
   gap: 8px;
   margin-bottom: 16px;
 }
+.draft-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.draft-card-actions form {
+  margin: 0;
+  width: 100%;
+}
 
 /* ==================================================================
    RESPONSIVE

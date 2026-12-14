@@ -114,10 +114,20 @@ block content
                       i.fas.fa-unlock
                       |  Reopen Job
 
-                form(action=`/jobs/${job.id}/delete` method="POST" data-confirm="Permanently delete this job and all its applications? This cannot be undone." data-confirm-title="Delete Job" data-confirm-label="Delete Permanently" data-confirm-tone="danger")
-                  button.btn.btn-danger.btn-block(type="submit")
-                    i.fas.fa-trash
-                    |  Delete Job
+                if job.status === 'draft'
+                  form(action=`/jobs/${job.id}/delete` method="POST" data-confirm="Are you sure you want to delete this draft? This cannot be undone." data-confirm-title="Delete Draft" data-confirm-label="Yes, Delete Draft" data-confirm-tone="danger")
+                    button.btn.btn-danger.btn-block(type="submit")
+                      i.fas.fa-trash
+                      |  Delete Draft
+                else if applicationCount === 0
+                  form(action=`/jobs/${job.id}/delete` method="POST" data-confirm="Are you sure you want to delete this job? No one has applied yet. This cannot be undone." data-confirm-title="Delete Job" data-confirm-label="Yes, Delete Job" data-confirm-tone="danger")
+                    button.btn.btn-danger.btn-block(type="submit")
+                      i.fas.fa-trash
+                      |  Delete Job
+                else
+                  p.text-muted(style="font-size: 12px; margin: 4px 0 0; line-height: 1.4;")
+                    i.fas.fa-shield-alt(style="margin-right: 4px;")
+                    | Cannot be deleted because #{applicationCount} candidate#{applicationCount === 1 ? ' has' : 's have'} already applied. Use Close Job instead.
 
           //- ============================================================
           //- APPLY (everyone else)

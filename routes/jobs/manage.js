@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { Job } = require('../../models');
+const { Job, Application } = require('../../models');
 const { isAuthenticated } = require('../../middleware/auth');
 
 /* ================================================================== */
@@ -133,7 +133,7 @@ router.post('/:id/reopen', isAuthenticated, async (req, res) => {
   }
 });
 /* ================================================================== */
-/* POST /:id/delete                                                    */
+/* POST /:id/delete — only drafts or jobs with 0 applications          */
 /* ================================================================== */
 router.post('/:id/delete', isAuthenticated, async (req, res) => {
   try {
@@ -151,9 +151,21 @@ router.post('/:id/delete', isAuthenticated, async (req, res) => {
       return res.redirect(`/jobs/${job.id}`);
     }
 
+    const wasDraft = job.status === 'draft';
+    if (!wasDraft) {
+      const appCount = await Application.count({ where: { jobId: job.id } });
+      if (appCount > 0) {
+        req.flash(
+          'error',
+          `Cannot delete this vacancy because ${appCount} candidate${appCount === 1 ? ' has' : 's have'} already applied. Close the job instead.`
+        );
+        return res.redirect(`/jobs/${job.id}`);
+      }
+    }
+
     await job.destroy();
-    req.flash('success', 'Job deleted.');
-    res.redirect('/jobs');
+    req.flash('success', wasDraft ? 'Draft deleted successfully.' : 'Job deleted successfully.');
+    res.redirect(wasDraft ? '/jobs?status=draft' : '/jobs');
   } catch (err) {
     console.error('[JOBS DELETE]', err);
     req.flash('error', 'Error deleting job.');

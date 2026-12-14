@@ -273,6 +273,14 @@ block content
                 a.btn.btn-outline.btn-block(href=`/jobs/${job.id}/stages`)
                   i.fas.fa-layer-group
                   |  Manage Stages
+                if isDraftJob
+                  hr.sidebar-divider
+                  button.btn.btn-danger.btn-block#deleteDraftJobBtn(
+                    type="button"
+                    data-delete-url=`/jobs/${job.id}/delete`
+                  )
+                    i.fas.fa-trash
+                    |  Delete Draft
 
 block scripts
   script(src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js")

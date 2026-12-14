@@ -104,9 +104,14 @@ article.job-card
         = (job.applicationCount || 0) + ' application' + (parseInt(job.applicationCount) === 1 ? '' : 's')
 
     if job.status === 'draft'
-      a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}/edit`)
-        | Edit & Publish
-        i.fas.fa-arrow-right
+      .draft-card-actions
+        a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}/edit`)
+          | Edit & Publish
+          i.fas.fa-arrow-right
+        form(action=`/jobs/${job.id}/delete` method="POST" data-confirm="Are you sure you want to delete this draft? This cannot be undone." data-confirm-title="Delete Draft" data-confirm-label="Yes, Delete Draft" data-confirm-tone="danger")
+          button.btn.btn-sm.btn-danger.btn-block(type="submit")
+            i.fas.fa-trash
+            |  Delete Draft
     else
       a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}`)
         | View Details
