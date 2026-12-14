@@ -27,7 +27,11 @@ article.job-card
     .job-card-title-row
       h3.job-title
         a(href=`/jobs/${job.id}`)= job.title
-      if expired || job.status === 'closed'
+      if job.status === 'draft'
+        span.badge.badge-draft
+          i.fas.fa-bookmark
+          | Draft
+      else if expired || job.status === 'closed'
         span.badge.badge-closed
           i.fas.fa-lock
           | Closed
@@ -67,7 +71,14 @@ article.job-card
 
   //- RIGHT: deadline + CTA
   .job-card-side
-    if validDeadline && !expired
+    if job.status === 'draft'
+      .deadline-block.is-draft
+        .deadline-label
+          i.fas.fa-bookmark
+          | Draft
+        .deadline-date= validDeadline ? format(deadlineDate) : 'Not published'
+        .deadline-remaining Hidden from applicants
+    else if validDeadline && !expired
       .deadline-block(class=(isUrgent ? 'is-urgent' : ''))
         .deadline-label
           i.fas.fa-calendar-day
@@ -87,11 +98,16 @@ article.job-card
           | Closed
         .deadline-date= deadlineDate ? formatDate(deadlineDate) : ''
 
-    if (typeof isAdmin !== 'undefined' && isAdmin)
+    if (typeof isAdmin !== 'undefined' && isAdmin) && job.status !== 'draft'
       .posted-line
         i.fas.fa-users
         = (job.applicationCount || 0) + ' application' + (parseInt(job.applicationCount) === 1 ? '' : 's')
 
-    a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}`)
-      | View Details
-      i.fas.fa-arrow-right
+    if job.status === 'draft'
+      a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}/edit`)
+        | Edit & Publish
+        i.fas.fa-arrow-right
+    else
+      a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}`)
+        | View Details
+        i.fas.fa-arrow-right

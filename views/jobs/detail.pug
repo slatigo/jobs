@@ -23,7 +23,11 @@ block content
                   span.badge.badge-secondary= job.contractTerms
                   if job.grade
                     span.badge.badge-secondary Grade #{job.grade}
-                  if job.status === 'closed'
+                  if job.status === 'draft'
+                    span.badge.badge-draft
+                      i.fas.fa-bookmark
+                      | Draft
+                  else if job.status === 'closed'
                     span.badge.badge-closed
                       i.fas.fa-lock
                       | Closed
@@ -47,18 +51,28 @@ block content
                 i.fas.fa-calendar-times
                 div
                   span Deadline
-                  strong= appTime.format(job.deadline)
+                  strong= job.deadline ? appTime.format(job.deadline) : 'Not set yet'
               .info-item
                 i.fas.fa-eye
                 div
                   span Views
                   strong= job.views
 
+          if job.status === 'draft' && canManage
+            .draft-job-banner
+              i.fas.fa-bookmark
+              div
+                strong Draft Vacancy (Not Yet Published)
+                span  Applicants cannot see or apply to this position until you publish it.
+
           .job-section
             h2
               i.fas.fa-file-alt
               | Position Details
-            .job-text!= job.description
+            if job.description && job.description.trim()
+              .job-text!= job.description
+            else
+              p.text-muted No job description added yet. Click Edit Job to complete it before publishing.
 
         .job-sidebar
           //- ============================================================
@@ -84,7 +98,12 @@ block content
                   i.fas.fa-layer-group
                   |  Manage Stages
 
-                if job.status === 'active'
+                if job.status === 'draft'
+                  form(action=`/jobs/${job.id}/publish` method="POST" data-confirm="Publish this position now? It will become visible to applicants immediately." data-confirm-title="Publish Position" data-confirm-label="Publish Position" data-confirm-tone="success")
+                    button.btn.btn-success.btn-block(type="submit")
+                      i.fas.fa-paper-plane
+                      |  Publish Position
+                else if job.status === 'active'
                   form(action=`/jobs/${job.id}/close` method="POST" data-confirm="Close this job? Applicants will no longer be able to apply." data-confirm-title="Close Job" data-confirm-label="Close Job" data-confirm-tone="warning")
                     button.btn.btn-outline.btn-block(type="submit")
                       i.fas.fa-lock
@@ -241,45 +260,46 @@ block content
                   a(href=`tel:${job.contactPhone}`)= job.contactPhone
 
           //- ============================================================
-          //- SHARE
+          //- SHARE (only when published)
           //- ============================================================
-          .sidebar-card.share-card
-            h3
-              i.fas.fa-share-alt
-              |  Share this Vacancy
+          if job.status !== 'draft'
+            .sidebar-card.share-card
+              h3
+                i.fas.fa-share-alt
+                |  Share this Vacancy
 
-            if job.shortCode
-              .share-link
-                input.share-link-input(
-                  type="text"
-                  readonly
-                  value=job.getShareUrl()
-                  onclick="this.select()"
-                  aria-label="Share link"
-                )
-                button.btn.btn-sm.btn-primary.share-copy-btn(
-                  type="button"
-                  onclick="copyShareLink(this)"
-                  title="Copy link"
-                )
-                  i.fas.fa-copy
-                  span Copy
-            else
-              .share-link
-                input.share-link-input(
-                  type="text"
-                  readonly
-                  value=(APP_URL || '') + '/jobs/' + job.id
-                  onclick="this.select()"
-                  aria-label="Job link"
-                )
-                button.btn.btn-sm.btn-primary.share-copy-btn(
-                  type="button"
-                  onclick="copyShareLink(this)"
-                  title="Copy link"
-                )
-                  i.fas.fa-copy
-                  span Copy
+              if job.shortCode
+                .share-link
+                  input.share-link-input(
+                    type="text"
+                    readonly
+                    value=job.getShareUrl()
+                    onclick="this.select()"
+                    aria-label="Share link"
+                  )
+                  button.btn.btn-sm.btn-primary.share-copy-btn(
+                    type="button"
+                    onclick="copyShareLink(this)"
+                    title="Copy link"
+                  )
+                    i.fas.fa-copy
+                    span Copy
+              else
+                .share-link
+                  input.share-link-input(
+                    type="text"
+                    readonly
+                    value=(APP_URL || '') + '/jobs/' + job.id
+                    onclick="this.select()"
+                    aria-label="Job link"
+                  )
+                  button.btn.btn-sm.btn-primary.share-copy-btn(
+                    type="button"
+                    onclick="copyShareLink(this)"
+                    title="Copy link"
+                  )
+                    i.fas.fa-copy
+                    span Copy
 
 block scripts
   script.

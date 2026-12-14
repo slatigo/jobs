@@ -81,28 +81,32 @@ router.post('/:id/edit', isAuthenticated, async (req, res) => {
     const {
       jobRef, refCategory, title, departmentId, location, type,
       contractTerms, grade, vacancies, description, deadline,
-      contactEmail, contactPhone, visibility
+      contactEmail, contactPhone, visibility, submitAction
     } = req.body;
+
+    const action = String(submitAction || '').toLowerCase();
+    const isPublishingDraft = job.status === 'draft' && action === 'publish';
+    const isDraftSave = job.status === 'draft' && !isPublishingDraft;
 
     /* ---- Collect all validation errors ---- */
     const errors = {};
 
     if (!title || !title.trim())               errors.title          = 'Title is required.';
     if (!departmentId)                         errors.departmentId   = 'Department is required.';
-    if (!description || description === '<p><br></p>')
+    if (!isDraftSave && (!description || description === '<p><br></p>'))
                                                errors.description    = 'Description is required.';
-    if (!deadline)                             errors.deadline       = 'Deadline is required.';
+    if (!isDraftSave && !deadline)             errors.deadline       = 'Deadline is required.';
     if (!contactEmail || !contactEmail.trim()) errors.contactEmail   = 'Contact email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
                                                errors.contactEmail   = 'Enter a valid email address.';
 
-    /* ---- Parse deadline as Kampala time + reject past dates ---- */
+    /* ---- Parse deadline as Kampala time + reject past dates when publishing/active ---- */
     let parsedDeadline = null;
     if (deadline) {
       parsedDeadline = fromInput(deadline);
       if (!parsedDeadline) {
         errors.deadline = 'Invalid date or time.';
-      } else if (parsedDeadline <= new Date()) {
+      } else if (!isDraftSave && parsedDeadline <= new Date()) {
         errors.deadline = 'Deadline must be in the future.';
       }
     }
@@ -110,8 +114,9 @@ router.post('/:id/edit', isAuthenticated, async (req, res) => {
     if (Object.keys(errors).length > 0) return bad(errors, 'Please fix the highlighted fields.');
 
     /* ---- Sanitize description ---- */
-    const cleanDescription = sanitizeHtml(description, cleanOpts).trim();
-    if (!cleanDescription || cleanDescription === '<p><br></p>') {
+    const rawDesc = description && description !== '<p><br></p>' ? description : '';
+    const cleanDescription = rawDesc ? sanitizeHtml(rawDesc, cleanOpts).trim() : '';
+    if (!isDraftSave && (!cleanDescription || cleanDescription === '<p><br></p>')) {
       return bad({ description: 'Description cannot be empty.' });
     }
 
@@ -141,11 +146,16 @@ router.post('/:id/edit', isAuthenticated, async (req, res) => {
     job.contactEmail  = contactEmail.trim();
     job.contactPhone  = contactPhone ? contactPhone.trim() : null;
     job.visibility    = validVisibility;
+    if (isPublishingDraft) {
+      job.status = 'active';
+    }
 
     await job.save();
 
     return ok({
-      message: 'Job updated successfully.',
+      message: isPublishingDraft
+        ? 'Position published successfully.'
+        : (isDraftSave ? 'Draft saved successfully.' : 'Job updated successfully.'),
       redirect: `/jobs/${job.id}`
     });
   } catch (err) {

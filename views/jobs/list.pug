@@ -9,6 +9,21 @@ block content
   section.jobs-list
     .container
 
+      if isEmployer && (draftCount > 0 || filters.status === 'draft')
+        .jobs-draft-tabs
+          a.btn.btn-sm(
+            href="/jobs?status=active"
+            class=(filters.status !== 'draft' ? 'btn-primary' : 'btn-outline')
+          )
+            i.fas.fa-briefcase
+            |  Published Vacancies
+          a.btn.btn-sm(
+            href="/jobs?status=draft"
+            class=(filters.status === 'draft' ? 'btn-primary' : 'btn-outline')
+          )
+            i.fas.fa-bookmark
+            |  Drafts (#{draftCount || 0})
+
       form.filter-bar(action="/jobs" method="GET")
         .filter-bar-row
           //- Search always visible
@@ -70,6 +85,7 @@ block content
                 i.fas.fa-archive
                 select(name="status")
                   option(value="active" selected=filters.status === 'active') Active
+                  option(value="draft"  selected=filters.status === 'draft')  Drafts
                   option(value="closed" selected=filters.status === 'closed') Closed
                   option(value="all"    selected=filters.status === 'all')    All
 

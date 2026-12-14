@@ -10,9 +10,20 @@
     const form = document.getElementById('jobForm');
     if (!form) return;
 
-    const submitBtn = form.querySelector('button[type="submit"]');
-    const originalBtnHTML = submitBtn ? submitBtn.innerHTML : '';
+    const submitBtns = Array.from(form.querySelectorAll('button[type="submit"]'));
+    const submitActionInput = document.getElementById('submitActionInput');
+    const originalBtnHTMLMap = new Map(submitBtns.map((b) => [b, b.innerHTML]));
+    let activeSubmitBtn = submitBtns[submitBtns.length - 1] || null;
     const quill = window.quill;
+
+    submitBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSubmitBtn = btn;
+        if (submitActionInput && btn.dataset.submitAction) {
+          submitActionInput.value = btn.dataset.submitAction;
+        }
+      });
+    });
 
     /* ============================================================== */
     /* Error display helpers                                          */
@@ -79,12 +90,18 @@
       return true;
     }
 
-    function setLoading(loading) {
-      if (!submitBtn) return;
-      submitBtn.disabled = loading;
-      submitBtn.innerHTML = loading
-        ? '<i class="fas fa-circle-notch fa-spin"></i> Saving…'
-        : originalBtnHTML;
+    function setLoading(loading, action) {
+      submitBtns.forEach((btn) => {
+        btn.disabled = loading;
+        if (!loading) {
+          btn.innerHTML = originalBtnHTMLMap.get(btn) || btn.innerHTML;
+        } else if (btn === activeSubmitBtn) {
+          const label = action === 'draft'
+            ? 'Saving Draft…'
+            : (action === 'publish' ? 'Publishing…' : 'Saving…');
+          btn.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i> ${label}`;
+        }
+      });
     }
 
     /* ============================================================== */
@@ -94,14 +111,24 @@
       e.preventDefault();
       clearErrors();
 
+      if (e.submitter && submitBtns.includes(e.submitter)) {
+        activeSubmitBtn = e.submitter;
+      }
+      const action = (activeSubmitBtn && activeSubmitBtn.dataset.submitAction) ||
+                     (submitActionInput && submitActionInput.value) ||
+                     'publish';
+      if (submitActionInput) submitActionInput.value = action;
+      const isDraft = action === 'draft';
+
       /* ---- Sync Quill into the hidden input ---- */
       if (quill) {
         const html = quill.root.innerHTML.trim();
-        if (!html || html === '<p><br></p>') {
+        const isEmpty = !html || html === '<p><br></p>';
+        if (!isDraft && isEmpty) {
           showFieldError('description', 'Description is required.');
           return;
         }
-        document.getElementById('descriptionInput').value = html;
+        document.getElementById('descriptionInput').value = isEmpty ? '' : html;
       }
 
       /* ---- Validate stages if the editor is present ---- */
@@ -122,12 +149,13 @@
       /* ---- Build URL-encoded body ---- */
       const params = new URLSearchParams();
       for (const [k, v] of new FormData(form)) params.append(k, v);
+      params.set('submitAction', action);
 
       const descInput = document.getElementById('descriptionInput');
       if (descInput) params.set('description', descInput.value);
       if (stagesInput) params.set('stages', stagesInput.value);
 
-      setLoading(true);
+      setLoading(true, action);
 
       try {
         const res = await fetch(form.action, {
@@ -187,7 +215,7 @@
         console.error('[SUBMIT]', err);
         showErrorToast('Network error. Please try again.', null);
       } finally {
-        setLoading(false);
+        setLoading(false, action);
       }
     });
   });

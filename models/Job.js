@@ -79,7 +79,7 @@ const Job = sequelize.define('Job', {
   description: { type: DataTypes.TEXT('long'), allowNull: false },
 
   /* Application details -------------------------------------------- */
-  deadline: { type: DataTypes.DATE, allowNull: false },
+  deadline: { type: DataTypes.DATE, allowNull: true },
   contactEmail: {
     type: DataTypes.STRING(160),
     allowNull: false,
@@ -92,7 +92,7 @@ const Job = sequelize.define('Job', {
   featured: { type: DataTypes.BOOLEAN, defaultValue: false },
   views: { type: DataTypes.INTEGER.UNSIGNED, defaultValue: 0 },
   status: {
-    type: DataTypes.ENUM('active', 'closed'),
+    type: DataTypes.ENUM('draft', 'active', 'closed'),
     defaultValue: 'active'
   },
 

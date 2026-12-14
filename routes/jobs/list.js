@@ -16,14 +16,19 @@ router.get('/', async (req, res) => {
     } = req.query;
 
     const isAdmin = req.session.user && req.session.user.role === 'admin';
+    const isEmployer = req.session.user && (req.session.user.role === 'employer' || isAdmin);
 
     /* ---- Status filter ---- */
     let requestedStatus = String(status).toLowerCase();
-    if (!['active', 'closed', 'all'].includes(requestedStatus)) {
+    if (!['active', 'draft', 'closed', 'all'].includes(requestedStatus)) {
       requestedStatus = 'active';
     }
-    if (!isAdmin && requestedStatus !== 'active') {
-      requestedStatus = 'active';
+    if (!isAdmin) {
+      if (isEmployer && requestedStatus === 'draft') {
+        // Employers can view their own drafts
+      } else if (requestedStatus !== 'active') {
+        requestedStatus = 'active';
+      }
     }
 
     const limit = 9;
@@ -35,10 +40,15 @@ router.get('/', async (req, res) => {
     if (requestedStatus === 'active') {
       statusWhere.status = 'active';
       statusWhere.deadline = { [Op.gt]: new Date() };
+    } else if (requestedStatus === 'draft') {
+      statusWhere.status = 'draft';
+      if (!isAdmin && req.session.user) {
+        statusWhere.userId = req.session.user.id;
+      }
     } else if (requestedStatus === 'closed') {
       statusWhere[Op.or] = [
         { status: 'closed' },
-        { deadline: { [Op.lte]: new Date() } }
+        { status: 'active', deadline: { [Op.lte]: new Date() } }
       ];
     }
 
@@ -92,14 +102,23 @@ router.get('/', async (req, res) => {
       return plain;
     });
 
-    /* ---- 3. Departments for the admin filter dropdown ---- */
-    const departments = await Department.findAll({
-      where: { active: true },
-      order: [['displayOrder', 'ASC'], ['name', 'ASC']]
-    });
+    /* ---- 3. Departments + Draft count for managers ---- */
+    const [departments, draftCount] = await Promise.all([
+      Department.findAll({
+        where: { active: true },
+        order: [['displayOrder', 'ASC'], ['name', 'ASC']]
+      }),
+      isEmployer
+        ? Job.count({
+            where: isAdmin
+              ? { status: 'draft' }
+              : { status: 'draft', userId: req.session.user.id }
+          })
+        : Promise.resolve(0)
+    ]);
 
     res.render('jobs/list', {
-      title: 'Browse Jobs',
+      title: requestedStatus === 'draft' ? 'Draft Vacancies' : 'Browse Jobs',
       jobs: jobsPlain,
       total,
       currentPage,
@@ -108,7 +127,9 @@ router.get('/', async (req, res) => {
       filters: { search, department, type, terms, location, status: requestedStatus },
       JOB_TYPES: Job.JOB_TYPES,
       CONTRACT_TERMS: Job.CONTRACT_TERMS,
-      isAdmin
+      isAdmin,
+      isEmployer,
+      draftCount
     });
   } catch (err) {
     console.error('[JOBS LIST]', err);

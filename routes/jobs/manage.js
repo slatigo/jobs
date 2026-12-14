@@ -4,6 +4,60 @@ const { Job } = require('../../models');
 const { isAuthenticated } = require('../../middleware/auth');
 
 /* ================================================================== */
+/* POST /:id/publish — publish a saved draft                           */
+/* ================================================================== */
+router.post('/:id/publish', isAuthenticated, async (req, res) => {
+  try {
+    const job = await Job.findByPk(req.params.id);
+    if (!job) {
+      req.flash('error', 'Job not found');
+      return res.redirect('/jobs');
+    }
+
+    const canPublish =
+      req.session.user.id === job.userId || req.session.user.role === 'admin';
+
+    if (!canPublish) {
+      req.flash('error', 'You are not allowed to publish this job.');
+      return res.redirect(`/jobs/${job.id}`);
+    }
+
+    if (job.status !== 'draft') {
+      req.flash('error', 'This job is already published.');
+      return res.redirect(`/jobs/${job.id}`);
+    }
+
+    const missing = [];
+    if (!job.title || !job.title.trim()) missing.push('position title');
+    if (!job.description || !job.description.trim() || job.description.trim() === '<p><br></p>') {
+      missing.push('job description');
+    }
+    if (!job.deadline) {
+      missing.push('application deadline');
+    } else if (new Date(job.deadline).getTime() <= Date.now()) {
+      req.flash('error', 'Cannot publish: the application deadline must be in the future. Update the deadline and publish.');
+      return res.redirect(`/jobs/${job.id}/edit`);
+    }
+    if (!job.contactEmail || !job.contactEmail.trim()) missing.push('contact email');
+
+    if (missing.length > 0) {
+      req.flash('error', `Cannot publish draft yet. Please complete: ${missing.join(', ')}.`);
+      return res.redirect(`/jobs/${job.id}/edit`);
+    }
+
+    job.status = 'active';
+    await job.save();
+
+    req.flash('success', 'Position published successfully! It is now visible to applicants.');
+    res.redirect(`/jobs/${job.id}`);
+  } catch (err) {
+    console.error('[JOBS PUBLISH]', err);
+    req.flash('error', 'Error publishing job.');
+    res.redirect(`/jobs/${req.params.id}`);
+  }
+});
+
+/* ================================================================== */
 /* POST /:id/close                                                     */
 /* ================================================================== */
 router.post('/:id/close', isAuthenticated, async (req, res) => {

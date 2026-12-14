@@ -8,15 +8,16 @@ block content
   //- Mode detection & shared values
   //- ============================================================
   - const isEdit = typeof job !== 'undefined' && job !== null
+  - const isDraftJob = isEdit && job.status === 'draft'
   - const formAction = isEdit ? `/jobs/${job.id}/edit` : '/jobs'
-  - const pageTitle = isEdit ? 'Edit Position' : 'Post a New Position'
-  - const pageSubtitle = isEdit ? 'Update the details below and save your changes' : 'Fill in the details below to publish a vacancy at MUBS'
-  - const submitLabel = isEdit ? 'Save Changes' : 'Publish Position'
+  - const pageTitle = isDraftJob ? 'Edit Draft Position' : (isEdit ? 'Edit Position' : 'Post a New Position')
+  - const pageSubtitle = isDraftJob ? 'Continue working on this draft, save your progress, or publish it when ready' : (isEdit ? 'Update the details below and save your changes' : 'Fill in the details below — save as a draft anytime, or publish when ready')
+  - const submitLabel = isDraftJob ? 'Publish Position' : (isEdit ? 'Save Changes' : 'Publish Position')
   - const cancelHref = isEdit ? `/jobs/${job.id}` : '/jobs'
   - const refHint = isEdit ? 'Auto-generated on creation. Edit only if needed.' : 'Auto-generated (e.g. MUBS/ADM/2026/001) if left empty.'
   - const refPlaceholder = isEdit ? 'Leave blank to keep as-is' : 'Leave blank to auto-generate'
-  - const sidebarHeading = isEdit ? 'Save Changes' : 'Ready to Publish?'
-  - const sidebarHelp = isEdit ? 'Update the details on the left, then save your changes.' : 'Fill in the required fields, then publish the position.'
+  - const sidebarHeading = isDraftJob ? 'Draft Position' : (isEdit ? 'Save Changes' : 'Save or Publish')
+  - const sidebarHelp = isDraftJob ? 'This vacancy is currently a draft and is hidden from applicants. Save your draft or publish when ready.' : (isEdit ? 'Update the details on the left, then save your changes.' : 'Save as a draft to finish later, or publish immediately when all required fields are ready.')
 
   //- Value resolver: prefer job.* in edit mode, form.* in create mode
   - const v = (key, fallback = '') => {
@@ -47,8 +48,9 @@ block content
 
   section.form-section
     .container
-      form(action=formAction method="POST" id="jobForm")
+      form(action=formAction method="POST" id="jobForm" novalidate)
         input(type="hidden" name="description" id="descriptionInput" value=v('description'))
+        input(type="hidden" name="submitAction" id="submitActionInput" value=(isEdit && !isDraftJob ? 'save' : 'publish'))
 
         .form-layout
 
@@ -242,9 +244,27 @@ block content
               p.sidebar-help= sidebarHelp
 
               .form-actions-vertical
-                button.btn.btn-primary.btn-block(type="submit")
-                  i.fas.fa-check
-                  |  #{submitLabel}
+                if !isEdit || isDraftJob
+                  button.btn.btn-outline.btn-block(
+                    type="submit"
+                    data-submit-action="draft"
+                    formnovalidate
+                  )
+                    i.fas.fa-bookmark
+                    |  #{isDraftJob ? 'Save Draft' : 'Save as Draft'}
+                  button.btn.btn-primary.btn-block(
+                    type="submit"
+                    data-submit-action="publish"
+                  )
+                    i.fas.fa-paper-plane
+                    |  Publish Position
+                else
+                  button.btn.btn-primary.btn-block(
+                    type="submit"
+                    data-submit-action="save"
+                  )
+                    i.fas.fa-check
+                    |  #{submitLabel}
                 a.btn.btn-ghost.btn-block(href=cancelHref) Cancel
 
               if isEdit

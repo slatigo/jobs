@@ -92,28 +92,31 @@ router.post('/', isEmployer, async (req, res) => {
     const {
       jobRef, refCategory, title, departmentId, location, type,
       contractTerms, grade, vacancies, description, deadline,
-      contactEmail, contactPhone, visibility, stages: stagesRaw
+      contactEmail, contactPhone, visibility, stages: stagesRaw,
+      submitAction
     } = req.body;
+
+    const isDraftSave = String(submitAction || '').toLowerCase() === 'draft';
 
     /* ---- Collect all validation errors ---- */
     const errors = {};
 
     if (!title || !title.trim())               errors.title          = 'Title is required.';
     if (!departmentId)                         errors.departmentId   = 'Department is required.';
-    if (!description || description === '<p><br></p>')
+    if (!isDraftSave && (!description || description === '<p><br></p>'))
                                                errors.description    = 'Description is required.';
-    if (!deadline)                             errors.deadline       = 'Deadline is required.';
+    if (!isDraftSave && !deadline)             errors.deadline       = 'Deadline is required.';
     if (!contactEmail || !contactEmail.trim()) errors.contactEmail   = 'Contact email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
                                                errors.contactEmail   = 'Enter a valid email address.';
 
-    /* ---- Parse deadline as Kampala time + reject past dates ---- */
+    /* ---- Parse deadline as Kampala time + reject past dates on publish ---- */
     let parsedDeadline = null;
     if (deadline) {
       parsedDeadline = fromInput(deadline);
       if (!parsedDeadline) {
         errors.deadline = 'Invalid date or time.';
-      } else if (parsedDeadline <= new Date()) {
+      } else if (!isDraftSave && parsedDeadline <= new Date()) {
         errors.deadline = 'Deadline must be in the future.';
       }
     }
@@ -123,8 +126,9 @@ router.post('/', isEmployer, async (req, res) => {
     }
 
     /* ---- Sanitize description ---- */
-    const cleanDescription = sanitizeHtml(description, cleanOpts).trim();
-    if (!cleanDescription || cleanDescription === '<p><br></p>') {
+    const rawDesc = description && description !== '<p><br></p>' ? description : '';
+    const cleanDescription = rawDesc ? sanitizeHtml(rawDesc, cleanOpts).trim() : '';
+    if (!isDraftSave && (!cleanDescription || cleanDescription === '<p><br></p>')) {
       return bad({ description: 'Description cannot be empty.' });
     }
 
@@ -165,6 +169,7 @@ router.post('/', isEmployer, async (req, res) => {
         contactEmail: contactEmail.trim(),
         contactPhone: contactPhone ? contactPhone.trim() : null,
         visibility: validVisibility,
+        status: isDraftSave ? 'draft' : 'active',
         userId: req.session.user.id
       }, { transaction: t });
 
@@ -183,9 +188,11 @@ router.post('/', isEmployer, async (req, res) => {
       await t.commit();
 
       return ok({
-        message: 'Position posted successfully.',
+        message: isDraftSave
+          ? 'Position saved as draft. You can continue editing and publish it when ready.'
+          : 'Position published successfully.',
         redirect: `/jobs/${job.id}`,
-        job: { id: job.id, title: job.title, jobRef: job.jobRef }
+        job: { id: job.id, title: job.title, jobRef: job.jobRef, status: job.status }
       });
     } catch (err) {
       await t.rollback();
