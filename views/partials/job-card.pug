@@ -12,6 +12,8 @@ article.job-card
   - const daysLeftExact = validDeadline ? Math.floor(msLeft / 86400000) : null
   - const hoursLeft = validDeadline ? Math.floor(msLeft / 3600000) : null
   - const isUrgent = validDeadline && !expired && daysLeftExact <= 3
+  - const isInternalCard = job.visibility === 'internal'
+  - const viewerIsStaffOrAdmin = Boolean((typeof user !== 'undefined' && user && (user.role === 'admin' || (user.email && String(user.email).toLowerCase().endsWith('@mubs.ac.ug')))) || (typeof isAdmin !== 'undefined' && isAdmin))
 
   //- Map job.refCategory → Font Awesome icon
   - const categoryIcons = { ADM: 'fa-briefcase', ACA: 'fa-graduation-cap', SUP: 'fa-hands-helping', TEC: 'fa-laptop-code', INT: 'fa-building', GEN: 'fa-university' }
@@ -27,6 +29,10 @@ article.job-card
     .job-card-title-row
       h3.job-title
         a(href=`/jobs/${job.id}`)= job.title
+      if isInternalCard
+        span.badge.badge-internal
+          i.fas.fa-id-badge
+          | Internal · Staff Only
       if job.status === 'draft'
         span.badge.badge-draft
           i.fas.fa-bookmark
@@ -68,6 +74,10 @@ article.job-card
       if job.grade
         span.tag Grade #{job.grade}
       span.tag= job.vacancies + ' position' + (job.vacancies > 1 ? 's' : '')
+      if isInternalCard && !viewerIsStaffOrAdmin
+        span.tag.tag-internal-hint
+          i.fas.fa-lock(style="margin-right:4px;")
+          | Sign in with @mubs.ac.ug staff email to view details & apply
 
   //- RIGHT: deadline + CTA
   .job-card-side
@@ -112,6 +122,10 @@ article.job-card
           button.btn.btn-sm.btn-danger.btn-block(type="submit")
             i.fas.fa-trash
             |  Delete Draft
+    else if isInternalCard && !viewerIsStaffOrAdmin
+      a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}`)
+        i.fas.fa-lock
+        |  Sign in to View
     else
       a.btn.btn-primary.job-card-cta(href=`/jobs/${job.id}`)
         | View Details

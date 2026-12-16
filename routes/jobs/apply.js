@@ -5,6 +5,7 @@ const path = require('path');
 const { Job, Application, ApplicationDraft, Department, sequelize } = require('../../models');
 const { isAuthenticated } = require('../../middleware/auth');
 const { isClosed, closedReason } = require('../../utils/jobStatus');
+const { isInternalJob, isMubsStaffEmail } = require('../../utils/staffEmail');
 const { logStatusChange } = require('../../utils/logStatusChange');
 const { upload } = require('../../middleware/upload');
 const { sendApplicationReceivedEmail } = require('../../utils/mail');
@@ -97,6 +98,14 @@ router.post(
           message: reason === 'deadline-passed'
             ? 'The application deadline for this job has passed.'
             : 'This job is no longer accepting applications.'
+        });
+      }
+
+      if (isInternalJob(job) && !isMubsStaffEmail(req.session.user.email)) {
+        if (req.file) deleteResumeFile(req.file.filename);
+        return res.status(403).json({
+          ok: false,
+          message: 'This job is advertised internally for MUBS staff only. Please sign in with your MUBS staff email (@mubs.ac.ug) to apply.'
         });
       }
 
@@ -234,6 +243,17 @@ router.post(
         });
       }
 
+      /* ---- Internal vacancies: MUBS staff email (@mubs.ac.ug) only ---- */
+      if (isInternalJob(job) && !isMubsStaffEmail(req.session.user.email)) {
+        await t.rollback();
+        if (req.file) deleteResumeFile(req.file.filename);
+        return res.status(403).json({
+          ok: false,
+          message: 'This job is advertised internally for MUBS staff only. Please sign in with your MUBS staff email (@mubs.ac.ug) to apply.',
+          field: 'email'
+        });
+      }
+
       /* ---- Prevent duplicate applications ---- */
       const existing = await Application.findOne({
         where: { jobId: job.id, userId: req.session.user.id },
@@ -267,6 +287,15 @@ router.post(
         await t.rollback();
         if (req.file) deleteResumeFile(req.file.filename);
         return res.status(400).json({ ok: false, message: 'A valid email address is required.', field: 'email' });
+      }
+      if (isInternalJob(job) && !isMubsStaffEmail(email)) {
+        await t.rollback();
+        if (req.file) deleteResumeFile(req.file.filename);
+        return res.status(400).json({
+          ok: false,
+          message: 'This job is advertised internally for MUBS staff only. Please use your MUBS staff email (@mubs.ac.ug) to apply.',
+          field: 'email'
+        });
       }
       if (!phone || !phone.trim()) {
         await t.rollback();

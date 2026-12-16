@@ -85,12 +85,12 @@ block content
               )
 
             button.btn.btn-primary.btn-block(type="submit")
-              i.fas.fa-user-plus
-              |  Create Account
+              i.fas.fa-envelope-open-text
+              |  Send Verification Code
 
           p.auth-footer
             | Already have an account? 
-            a(href="/auth/login") Login
+            a(href=`/auth/login${returnTo && returnTo !== '/' ? '?returnTo=' + encodeURIComponent(returnTo) : ''}`) Login
 
 block scripts
   script.

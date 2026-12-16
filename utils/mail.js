@@ -195,4 +195,37 @@ async function sendApplicationReceivedEmail({
     html: shell(subject, body)
   });
 }
-module.exports = { sendWelcomeEmail, sendStatusChangeEmail, sendPasswordResetEmail, sendApplicationReceivedEmail };
+
+/* ------------------------------------------------------------------ */
+/* Email verification code — sent before account creation              */
+/* ------------------------------------------------------------------ */
+async function sendVerificationCodeEmail({ to, name, code }) {
+  const subject = `${code} is your MUBS Job Portal verification code`;
+
+  const body = `
+    <p>Hi <strong>${name}</strong>,</p>
+    <p>Use the verification code below to confirm your email address and finish creating your MUBS Job Portal account:</p>
+    <div style="margin:24px 0;text-align:center;">
+      <div style="display:inline-block;padding:16px 32px;background:#eff6ff;border:2px solid #bfdbfe;border-radius:10px;font-size:30px;font-weight:800;letter-spacing:8px;color:#1e3a8a;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
+        ${code}
+      </div>
+    </div>
+    <p>This code expires in <strong>15 minutes</strong>. Do not share it with anyone.</p>
+    <p style="color:#64748b;font-size:13px;">If you did not try to create an account on the MUBS Job Portal, you can safely ignore this email.</p>
+  `;
+
+  return transporter.sendMail({
+    from: fromAddress,
+    to,
+    subject,
+    html: shell('Verify Your Email', body)
+  });
+}
+
+module.exports = {
+  sendWelcomeEmail,
+  sendStatusChangeEmail,
+  sendPasswordResetEmail,
+  sendApplicationReceivedEmail,
+  sendVerificationCodeEmail
+};

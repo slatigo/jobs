@@ -1,7 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const { User } = require('../models');
-const { sendWelcomeEmail ,sendPasswordResetEmail} = require('../utils/mail');
+const {
+  sendWelcomeEmail,
+  sendPasswordResetEmail,
+  sendVerificationCodeEmail
+} = require('../utils/mail');
 const crypto = require('crypto');
 const passport = require('passport');
 const { isAuthenticated } = require('../middleware/auth');
@@ -143,16 +147,116 @@ router.post('/register', redirectIfAuthed, async (req, res) => {
     const existing = await User.findOne({ where: { email: normalized } });
     if (existing) return fail('An account with that email already exists.');
 
-    /* ---- Create (public registration is always 'applicant') ---- */
-    const user = await User.create({
+    /* ---- Generate 6-digit email verification code before creating account ---- */
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+
+    await sendVerificationCodeEmail({
+      to: normalized,
       name: name.trim(),
-      email: normalized,
-      password,                       // model hook hashes it
-      role: 'applicant',
-      phone: phone ? phone.trim() : null
+      code
     });
 
-    /* ---- Send welcome email (fire-and-forget) ---- */
+    req.session.pendingRegistration = {
+      name: name.trim(),
+      email: normalized,
+      password,
+      phone: phone ? phone.trim() : null,
+      returnTo: returnTo && returnTo.startsWith('/') ? returnTo : '/',
+      codeHash,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      attempts: 0,
+      lastSentAt: Date.now()
+    };
+
+    req.flash('success', `We sent a 6-digit verification code to ${normalized}. Enter it below to complete your account creation.`);
+    return req.session.save(() => res.redirect('/auth/verify-email'));
+  } catch (err) {
+    console.error('[AUTH REGISTER]', err);
+    const msg = /mail|smtp|envelope|recipient|ECONN|ETIMEDOUT/i.test(String(err.message || ''))
+      ? 'Could not send the verification code to that email address. Please check your email and try again.'
+      : err.name === 'SequelizeUniqueConstraintError'
+        ? 'That email is already registered.'
+        : err.name === 'SequelizeValidationError'
+          ? 'Please check the information you entered.'
+          : 'Registration failed. Please try again.';
+    stashForm();
+    req.flash('error', msg);
+    res.redirect(`/auth/register?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+});
+
+/* ================================================================== */
+/* VERIFY EMAIL — GET /auth/verify-email                               */
+/* ================================================================== */
+router.get('/verify-email', redirectIfAuthed, (req, res) => {
+  const pending = req.session.pendingRegistration;
+  if (!pending || !pending.email) {
+    req.flash('error', 'Please fill in your registration details first.');
+    return res.redirect('/auth/register');
+  }
+
+  res.render('auth/verify-email', {
+    title: 'Verify Your Email',
+    email: pending.email,
+    returnTo: pending.returnTo || '/'
+  });
+});
+
+/* ================================================================== */
+/* VERIFY EMAIL — POST /auth/verify-email                              */
+/* ================================================================== */
+router.post('/verify-email', redirectIfAuthed, async (req, res) => {
+  const pending = req.session.pendingRegistration;
+  if (!pending || !pending.email) {
+    req.flash('error', 'Your registration session has expired. Please register again.');
+    return res.redirect('/auth/register');
+  }
+
+  try {
+    const rawCode = String(req.body.code || '').replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(rawCode)) {
+      req.flash('error', 'Please enter the 6-digit verification code sent to your email.');
+      return res.redirect('/auth/verify-email');
+    }
+
+    if (Date.now() > Number(pending.expiresAt || 0)) {
+      req.flash('error', 'That verification code has expired. Click "Resend Code" to get a new one.');
+      return res.redirect('/auth/verify-email');
+    }
+
+    if (Number(pending.attempts || 0) >= 5) {
+      req.flash('error', 'Too many incorrect attempts. Click "Resend Code" to request a fresh code.');
+      return res.redirect('/auth/verify-email');
+    }
+
+    const submittedHash = crypto.createHash('sha256').update(rawCode).digest('hex');
+    if (submittedHash !== pending.codeHash) {
+      pending.attempts = Number(pending.attempts || 0) + 1;
+      req.flash('error', 'Incorrect verification code. Please check your email and try again.');
+      return req.session.save(() => res.redirect('/auth/verify-email'));
+    }
+
+    /* ---- Double-check uniqueness before creating account ---- */
+    const existing = await User.findOne({ where: { email: pending.email } });
+    if (existing) {
+      delete req.session.pendingRegistration;
+      req.flash('error', 'An account with that email already exists. Please log in.');
+      return res.redirect(`/auth/login?returnTo=${encodeURIComponent(pending.returnTo || '/')}`);
+    }
+
+    /* ---- Create verified account ---- */
+    const user = await User.create({
+      name: pending.name,
+      email: pending.email,
+      password: pending.password,       // model hook hashes it
+      role: 'applicant',
+      phone: pending.phone || null
+    });
+
+    const target = pending.returnTo && pending.returnTo.startsWith('/') ? pending.returnTo : '/';
+    delete req.session.pendingRegistration;
+
     sendWelcomeEmail({
       to: user.email,
       name: user.name,
@@ -161,28 +265,58 @@ router.post('/register', redirectIfAuthed, async (req, res) => {
       console.error('[WELCOME EMAIL]', err.message);
     });
 
-    /* ---- Auto-login with session regen ---- */
     req.session.regenerate((err) => {
       if (err) {
-        console.error('[AUTH REGISTER] session regen:', err);
-        req.flash('success', 'Account created. Please log in.');
-        return res.redirect('/auth/login');
+        console.error('[AUTH VERIFY] session regen:', err);
+        req.flash('success', 'Email verified and account created! Please log in.');
+        return res.redirect(`/auth/login?returnTo=${encodeURIComponent(target)}`);
       }
       req.session.user = safeUser(user);
-      req.flash('success', `Welcome, ${user.name}!`);
-      const target = returnTo && returnTo.startsWith('/') ? returnTo : '/';
+      req.flash('success', `Email verified! Welcome, ${user.name}.`);
       res.redirect(target);
     });
   } catch (err) {
-    console.error('[AUTH REGISTER]', err);
-    const msg = err.name === 'SequelizeUniqueConstraintError'
-      ? 'That email is already registered.'
-      : err.name === 'SequelizeValidationError'
-        ? 'Please check the information you entered.'
-        : 'Registration failed. Please try again.';
-    stashForm();
-    req.flash('error', msg);
-    res.redirect('/auth/register');
+    console.error('[AUTH VERIFY EMAIL]', err);
+    req.flash('error', 'Could not verify your account. Please try again.');
+    res.redirect('/auth/verify-email');
+  }
+});
+
+/* ================================================================== */
+/* VERIFY EMAIL RESEND — POST /auth/verify-email/resend                */
+/* ================================================================== */
+router.post('/verify-email/resend', redirectIfAuthed, async (req, res) => {
+  const pending = req.session.pendingRegistration;
+  if (!pending || !pending.email) {
+    req.flash('error', 'Your registration session has expired. Please register again.');
+    return res.redirect('/auth/register');
+  }
+
+  try {
+    const elapsedSec = Math.floor((Date.now() - Number(pending.lastSentAt || 0)) / 1000);
+    if (elapsedSec < 45) {
+      req.flash('error', `Please wait ${45 - elapsedSec} seconds before requesting a new code.`);
+      return res.redirect('/auth/verify-email');
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    await sendVerificationCodeEmail({
+      to: pending.email,
+      name: pending.name,
+      code
+    });
+
+    pending.codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    pending.expiresAt = Date.now() + 15 * 60 * 1000;
+    pending.attempts = 0;
+    pending.lastSentAt = Date.now();
+
+    req.flash('success', `A new 6-digit verification code has been sent to ${pending.email}.`);
+    return req.session.save(() => res.redirect('/auth/verify-email'));
+  } catch (err) {
+    console.error('[AUTH VERIFY RESEND]', err);
+    req.flash('error', 'Could not resend verification code. Please try again.');
+    res.redirect('/auth/verify-email');
   }
 });
 
@@ -190,12 +324,16 @@ router.post('/register', redirectIfAuthed, async (req, res) => {
 /* LOGOUT — GET                                                        */
 /* ================================================================== */
 router.get('/logout', (req, res) => {
-  if (!req.session) return res.redirect('/');
+  const nextUrl = req.query.returnTo && String(req.query.returnTo).startsWith('/')
+    ? String(req.query.returnTo)
+    : '/';
+
+  if (!req.session) return res.redirect(nextUrl);
 
   req.session.destroy((err) => {
     if (err) console.error('[AUTH LOGOUT]', err);
     res.clearCookie('connect.sid', { path: '/' });
-    res.redirect('/');
+    res.redirect(nextUrl);
   });
 });
 /* ================================================================== */
@@ -345,6 +483,12 @@ function requireGoogle(req, res, next) {
 router.get(
   '/google',
   requireGoogle,
+  (req, res, next) => {
+    if (req.query.returnTo && String(req.query.returnTo).startsWith('/')) {
+      req.session.oauthReturnTo = String(req.query.returnTo);
+    }
+    next();
+  },
   passport.authenticate('google', {
     scope: ['profile', 'email'],
     prompt: 'select_account'    // always ask which account
@@ -364,6 +508,9 @@ router.get(
   (req, res) => {
     /* Passport put the user on req.user — bridge into our session */
     const u = req.user;
+    const target = req.session.oauthReturnTo && String(req.session.oauthReturnTo).startsWith('/')
+      ? String(req.session.oauthReturnTo)
+      : '/';
 
     req.session.regenerate((err) => {
       if (err) {
@@ -371,14 +518,9 @@ router.get(
         req.flash('error', 'Login failed. Please try again.');
         return res.redirect('/auth/login');
       }
-      req.session.user = {
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        role: u.role
-      };
+      req.session.user = safeUser(u);
       req.flash('success', `Welcome, ${u.name}!`);
-      res.redirect('/');
+      res.redirect(target);
     });
   }
 );

@@ -31,6 +31,10 @@ block content
                     span.badge.badge-closed
                       i.fas.fa-lock
                       | Closed
+                  if job.visibility === 'internal'
+                    span.badge.badge-internal
+                      i.fas.fa-id-badge
+                      | Internal · MUBS Staff Only
                   if job.featured
                     span.badge.badge-featured
                       i.fas.fa-star
@@ -69,7 +73,31 @@ block content
             h2
               i.fas.fa-file-alt
               | Position Details
-            if job.description && job.description.trim()
+            if !canViewInternalDetails
+              .internal-gate-card
+                .internal-gate-icon
+                  i.fas.fa-lock
+                h3 Internal Vacancy — MUBS Staff Only
+                if !user
+                  p This position is advertised internally for Makerere University Business School (MUBS) staff only. Please sign in with your official <strong>@mubs.ac.ug</strong> staff email to view the full job description and apply.
+                  .internal-gate-actions
+                    a.btn.btn-primary(href=`/auth/google?returnTo=${encodeURIComponent('/jobs/' + job.id)}`)
+                      i.fab.fa-google
+                      |  Sign in with MUBS Google (@mubs.ac.ug)
+                    a.btn.btn-outline(href=`/auth/login?returnTo=${encodeURIComponent('/jobs/' + job.id)}`)
+                      i.fas.fa-sign-in-alt
+                      |  Sign in with Email & Password
+                    a.btn.btn-ghost(href=`/auth/register?returnTo=${encodeURIComponent('/jobs/' + job.id)}`)
+                      i.fas.fa-user-plus
+                      |  Create Staff Account
+                else
+                  p This position is advertised internally for MUBS staff only. You are currently signed in as <strong>#{user.email}</strong>, which is not a MUBS staff email.
+                  p Please sign out and sign in using your <strong>@mubs.ac.ug</strong> staff email to view the full details and apply.
+                  .internal-gate-actions
+                    a.btn.btn-primary(href=`/auth/logout?returnTo=${encodeURIComponent('/auth/login?returnTo=' + encodeURIComponent('/jobs/' + job.id))}`)
+                      i.fas.fa-exchange-alt
+                      |  Sign Out & Switch to MUBS Staff Email
+            else if job.description && job.description.trim()
               .job-text!= job.description
             else
               p.text-muted No job description added yet. Click Edit Job to complete it before publishing.
@@ -156,6 +184,22 @@ block content
                     p.text-muted(style="font-size: 0.85em; margin: 0;")
                       | The deadline has passed. You can no longer withdraw or edit this application.
 
+              else if !canViewInternalDetails
+                .apply-cta
+                  if !user
+                    p This job is advertised internally for MUBS staff only. Sign in with your <strong>@mubs.ac.ug</strong> staff email to view details and apply.
+                    a.btn.btn-primary.btn-block(href=`/auth/google?returnTo=${encodeURIComponent('/jobs/' + job.id)}`)
+                      i.fab.fa-google
+                      |  Sign in with MUBS Google
+                    a.btn.btn-outline.btn-block(href=`/auth/login?returnTo=${encodeURIComponent('/jobs/' + job.id)}`)
+                      i.fas.fa-sign-in-alt
+                      |  Login with Staff Email
+                  else
+                    p This job is advertised internally for MUBS staff only. Please use your <strong>@mubs.ac.ug</strong> staff email to apply (signed in as #{user.email}).
+                    a.btn.btn-primary.btn-block(href=`/auth/logout?returnTo=${encodeURIComponent('/auth/login?returnTo=' + encodeURIComponent('/jobs/' + job.id))}`)
+                      i.fas.fa-exchange-alt
+                      |  Switch to Staff Email
+
               else if user
                 - const hasDraft = Boolean(draft)
                 - const draftFileName = draft && draft.attachmentUrl ? draft.attachmentUrl.split('/').pop() : ''
@@ -176,6 +220,7 @@ block content
                   data-discard-url=`/jobs/${job.id}/apply/draft/discard`
                   data-job-id=job.id
                   data-user-id=user.id
+                  data-is-internal=(isInternal ? '1' : '0')
                   data-draft-updated-ms=draftUpdatedMs
                   data-has-saved-attachment=(draft && draft.attachmentUrl ? '1' : '0')
                   data-saved-attachment-name=(draft && draft.attachmentName ? draft.attachmentName : '')
@@ -190,6 +235,8 @@ block content
                   .form-group
                     label Email
                     input(type="email" name="email" value=(draft && draft.email != null ? draft.email : user.email) required)
+                    if isInternal
+                      small.text-muted Internal vacancy — must be your @mubs.ac.ug staff email.
 
                   .form-group
                     label Phone
@@ -707,6 +754,9 @@ block scripts
           const errors = [];
           if (fullName.length < 3) errors.push('Please enter your full name.');
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Please enter a valid email address.');
+          else if (form.dataset.isInternal === '1' && !email.toLowerCase().endsWith('@mubs.ac.ug')) {
+            errors.push('This job is advertised internally for MUBS staff only. Please use your MUBS staff email (@mubs.ac.ug) to apply.');
+          }
           if (!phone) errors.push('Phone number is required.');
           if (!file && !hasSavedAttachment) errors.push('Please attach your CV or resume.');
 

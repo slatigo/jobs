@@ -24,6 +24,7 @@ block content
           p.auth-subtitle Enter your credentials to continue
 
           form(action="/auth/login" method="POST")
+            input(type="hidden" name="returnTo" value=returnTo || '/')
             .form-group
               label Email Address
               input(
@@ -52,10 +53,10 @@ block content
             auth-divider
               span or
 
-            a.btn.btn-google.btn-block(href="/auth/google")
+            a.btn.btn-google.btn-block(href=`/auth/google${returnTo && returnTo !== '/' ? '?returnTo=' + encodeURIComponent(returnTo) : ''}`)
               i.fab.fa-google
               |  Continue with Google
 
           p.auth-footer
             | Don't have an account? 
-            a(href="/auth/register") Sign up
+            a(href=`/auth/register${returnTo && returnTo !== '/' ? '?returnTo=' + encodeURIComponent(returnTo) : ''}`) Sign up

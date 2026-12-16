@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { Job, Application, ApplicationDraft, User, Department } = require('../../models');
 const { isClosed, closedReason } = require('../../utils/jobStatus');
+const { isInternalJob, isMubsStaffEmail } = require('../../utils/staffEmail');
 
 /* ================================================================== */
 /* GET /:id — job detail                                               */
@@ -44,7 +45,11 @@ router.get('/:id', async (req, res) => {
         }))
       : false;
 
-    const draft = (req.session.user && !alreadyApplied && !canManage)
+    const isInternal = isInternalJob(job);
+    const hasStaffEmail = Boolean(req.session.user && isMubsStaffEmail(req.session.user.email));
+    const canViewInternalDetails = !isInternal || canManage || hasStaffEmail;
+
+    const draft = (req.session.user && !alreadyApplied && !canManage && canViewInternalDetails)
       ? await ApplicationDraft.findOne({
           where: { jobId: job.id, userId: req.session.user.id }
         })
@@ -57,6 +62,9 @@ router.get('/:id', async (req, res) => {
       draft,
       canManage,
       isAdmin,
+      isInternal,
+      hasStaffEmail,
+      canViewInternalDetails,
       applicationCount,
       jobIsClosed,
       jobClosedReason: closedReason(job)

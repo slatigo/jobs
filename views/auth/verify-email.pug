@@ -1,0 +1,55 @@
+extends ../layout
+
+block content
+  section.auth-section
+    .auth-container
+      .auth-visual
+        .auth-visual-content
+          h2 Verify Your Email
+          p Before your account is created, please enter the 6-digit verification code we sent to your inbox.
+          .auth-features
+            .auth-feature
+              i.fas.fa-envelope-open-text
+              span Check your inbox (and spam folder)
+            .auth-feature
+              i.fas.fa-clock
+              span Code is valid for 15 minutes
+            .auth-feature
+              i.fas.fa-shield-alt
+              span Protects your account & staff access
+
+      .auth-form-wrapper
+        .auth-form
+          h1 Enter Verification Code
+          p.auth-subtitle
+            | We sent a 6-digit code to 
+            strong= email
+
+          form(action="/auth/verify-email" method="POST" novalidate)
+            .form-group
+              label 6-Digit Verification Code *
+              input(
+                type="text"
+                name="code"
+                required
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                autocomplete="one-time-code"
+                placeholder="e.g. 482910"
+                style="font-size: 20px; letter-spacing: 6px; text-align: center; font-weight: 700;"
+              )
+              small.text-muted Enter the 6 digits from your email to finish creating your account.
+
+            button.btn.btn-primary.btn-block(type="submit")
+              i.fas.fa-check-circle
+              |  Verify & Create Account
+
+          form(action="/auth/verify-email/resend" method="POST" style="margin-top: 12px;")
+            button.btn.btn-outline.btn-block(type="submit")
+              i.fas.fa-redo
+              |  Resend Verification Code
+
+          p.auth-footer
+            | Wrong email address? 
+            a(href=`/auth/register?returnTo=${encodeURIComponent(returnTo || '/')}`) Go back to Register
